@@ -8,7 +8,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 // PIN hier ändern (wird nicht als sichtbarer Text auf der Seite ausgegeben)
-const ADMIN_PIN = "4829";
+const ADMIN_PIN = "5555";
 
 const firebaseConfig = {
   apiKey: "DEIN_API_KEY",
