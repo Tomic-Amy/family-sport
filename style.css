@@ -168,3 +168,15 @@ button.secondary {
   padding: 7px 11px;
   font-size: 0.9rem;
 }
+
+.challenges-list li.challenge-completed span {
+  text-decoration: line-through;
+  color: #7c8b9e;
+}
+
+.challenge-done-btn:disabled {
+  background: #238636;
+  color: #ffffff;
+  cursor: not-allowed;
+  opacity: 0.85;
+}
