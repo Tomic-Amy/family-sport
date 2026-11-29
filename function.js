@@ -7,8 +7,8 @@ import {
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-// PIN hier ändern (wird nicht als sichtbarer Text auf der Seite ausgegeben)
-const ADMIN_PIN = "5555";
+// HIER DEINEN PIN UND DEINE FIREBASE-DATEN EINTRAGEN:
+const ADMIN_PIN = "4829";
 
 const firebaseConfig = {
   apiKey: "DEIN_API_KEY",
@@ -204,6 +204,9 @@ function renderLeaderboard() {
 
 function renderChallenges() {
   const listEl = document.getElementById("challenges-list");
+  const select = document.getElementById("active-member-select");
+  const selectedMemberId = select ? select.value : "";
+
   if (!listEl) return;
   listEl.innerHTML = "";
 
@@ -218,15 +221,29 @@ function renderChallenges() {
     const titleText = ch.title || (Array.isArray(ch.exercises) && ch.exercises[0]) || "Aufgabe";
     const pts = Number(ch.points) || 10;
 
+    // Prüfen, ob das ausgewählte Mitglied diese Aufgabe bereits erledigt hat
+    const completions = Array.isArray(ch.completions) ? ch.completions : [];
+    const alreadyDone = selectedMemberId !== "" && completions.some((c) => c.memberId === selectedMemberId);
+
     const li = document.createElement("li");
+    if (alreadyDone) {
+      li.classList.add("challenge-completed");
+    }
+
     const infoSpan = document.createElement("span");
     infoSpan.textContent = `${titleText} (+${pts} Pkt.)`;
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "challenge-done-btn";
-    btn.textContent = "Erledigt";
-    btn.addEventListener("click", () => completeChallenge(ch.id, pts, titleText));
+
+    if (alreadyDone) {
+      btn.textContent = "Erledigt ✓";
+      btn.disabled = true;
+    } else {
+      btn.textContent = "Erledigt";
+      btn.addEventListener("click", () => completeChallenge(ch.id, pts, titleText));
+    }
 
     li.appendChild(infoSpan);
     li.appendChild(btn);
@@ -253,21 +270,31 @@ async function completeChallenge(challengeId, pts, titleText) {
   const member = appState.members.find((m) => m.id === memberId);
   if (!member) return;
 
+  const targetChallenge = appState.challenges.find((ch) => ch.id === challengeId);
+  if (!targetChallenge) return;
+
+  // Sicherheits-Check gegen Doppelklicks oder gleichzeitige Aufrufe
+  const completions = Array.isArray(targetChallenge.completions) ? targetChallenge.completions : [];
+  if (completions.some((c) => c.memberId === memberId)) {
+    setStatus("Diese Aufgabe hast du schon erledigt.");
+    return;
+  }
+
   member.monthPoints = (member.monthPoints || 0) + pts;
   member.yearPoints = (member.yearPoints || 0) + pts;
   member.points = member.monthPoints;
 
   appState.challenges = appState.challenges.map((ch) => {
     if (ch.id !== challengeId) return ch;
-    const completions = Array.isArray(ch.completions) ? [...ch.completions] : [];
-    completions.push({
+    const updatedCompletions = Array.isArray(ch.completions) ? [...ch.completions] : [];
+    updatedCompletions.push({
       memberId: member.id,
       memberName: member.name,
       exercise: titleText,
       date: getTodayDateString(),
       createdAt: Date.now()
     });
-    return { ...ch, completions };
+    return { ...ch, completions: updatedCompletions };
   });
 
   render();
@@ -275,6 +302,14 @@ async function completeChallenge(challengeId, pts, titleText) {
 }
 
 function bindEvents() {
+  // Wenn im Dropdown ein anderes Mitglied gewählt wird, Aufgabenliste sofort neu prüfen!
+  const memberSelect = document.getElementById("active-member-select");
+  if (memberSelect) {
+    memberSelect.addEventListener("change", () => {
+      renderChallenges();
+    });
+  }
+
   const toggleBtn = document.getElementById("admin-toggle-btn");
   if (toggleBtn) {
     toggleBtn.addEventListener("click", () => {
