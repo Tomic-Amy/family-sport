@@ -2,477 +2,410 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebas
 import {
   getFirestore,
   doc,
+  getDoc,
   setDoc,
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+// PIN hier ändern (wird nicht als sichtbarer Text auf der Seite ausgegeben)
+const ADMIN_PIN = "4829";
+
 const firebaseConfig = {
-  apiKey: "AIzaSyC6hF5iyLzZJWWec0M6PoKYEMhmDaigKxM",
+  apiKey: "DEIN_API_KEY",
   authDomain: "family-sport-cecc2.firebaseapp.com",
   projectId: "family-sport-cecc2",
   storageBucket: "family-sport-cecc2.firebasestorage.app",
-  messagingSenderId: "253409863160",
-  appId: "1:253409863160:web:2fd54973a4532960f6a20d",
-  measurementId: "G-Z3WDFVX38Y"
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
-
-const ADMIN_PIN = "1805";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const stateDocRef = doc(db, "familienSport", "hauptDaten");
 
-let isAdmin = false;
-let state = {
+let activeRankingMode = "month"; // "month" oder "year"
+let isAdminUnlocked = false;
+let isAdminPanelOpen = false;
+
+let appState = {
+  activeMonth: getCurrentMonthKey(),
+  activeYear: getCurrentYearKey(),
   members: [],
-  challenges: [],
-  nextId: 1
+  challenges: []
 };
 
-function getWeekStartTimestamp(date = new Date()) {
-  const d = new Date(date);
-  const day = d.getDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diffToMonday);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+function getCurrentMonthKey() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
 }
 
-function formatCurrentWeekRange() {
-  const start = new Date(getWeekStartTimestamp());
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  const opts = { day: "2-digit", month: "2-digit" };
-  return `Woche: ${start.toLocaleDateString("de-DE", opts)} – ${end.toLocaleDateString("de-DE", opts)} (Reset am Montag)`;
+function getCurrentYearKey() {
+  return String(new Date().getFullYear());
 }
 
-function isChallengeInCurrentWeek(ch) {
-  const currentWeekStart = getWeekStartTimestamp();
-  const chTime = ch.createdAt ? Number(ch.createdAt) : Date.now();
-  return getWeekStartTimestamp(new Date(chTime)) === currentWeekStart;
+function getTodayDateString() {
+  const now = new Date();
+  const day = String(now.getDate()).padStart(2, "0");
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const year = now.getFullYear();
+  return `${day}.${month}.${year}`;
 }
 
-function initRealtimeSync() {
-  onSnapshot(
-    stateDocRef,
-    (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.data();
-        state.members = Array.isArray(data.members) ? data.members : [];
-        state.challenges = Array.isArray(data.challenges) ? data.challenges : [];
-        state.nextId = Number(data.nextId) || 1;
-      } else {
-        saveState();
-      }
-      render();
-    },
-    (error) => {
-      console.error("Firebase Fehler:", error);
-      alert("Verbindung zu Firebase fehlgeschlagen. Bitte firebaseConfig prüfen.");
-    }
-  );
+function setStatus(text) {
+  const el = document.getElementById("status-message");
+  if (el) el.textContent = text;
+}
+
+function normalizeAndSyncState(rawState) {
+  const state = {
+    activeMonth: rawState?.activeMonth || getCurrentMonthKey(),
+    activeYear: rawState?.activeYear || getCurrentYearKey(),
+    members: Array.isArray(rawState?.members) ? [...rawState.members] : [],
+    challenges: Array.isArray(rawState?.challenges) ? [...rawState.challenges] : []
+  };
+
+  const currentMonth = getCurrentMonthKey();
+  const currentYear = getCurrentYearKey();
+  let changed = false;
+
+  if (state.activeMonth !== currentMonth) {
+    state.members = state.members.map((m) => ({
+      ...m,
+      monthPoints: 0,
+      yearPoints: typeof m.yearPoints === "number" ? m.yearPoints : (m.points || 0),
+      points: 0
+    }));
+    state.activeMonth = currentMonth;
+    changed = true;
+  }
+
+  if (state.activeYear !== currentYear) {
+    state.members = state.members.map((m) => ({
+      ...m,
+      monthPoints: 0,
+      yearPoints: 0,
+      points: 0
+    }));
+    state.activeYear = currentYear;
+    changed = true;
+  }
+
+  state.members = state.members.map((m, idx) => {
+    const fallback = typeof m.points === "number" ? m.points : 0;
+    const monthPts = typeof m.monthPoints === "number" ? m.monthPoints : fallback;
+    const yearPts = typeof m.yearPoints === "number" ? m.yearPoints : fallback;
+    return {
+      id: m.id || String(idx + 1),
+      name: String(m.name || "Mitglied").trim(),
+      monthPoints: monthPts,
+      yearPoints: yearPts,
+      points: monthPts
+    };
+  });
+
+  return { state, changed };
 }
 
 async function saveState() {
   try {
-    await setDoc(stateDocRef, {
-      members: state.members,
-      challenges: state.challenges,
-      nextId: state.nextId
-    });
+    setStatus("Speichere in Firestore…");
+    await setDoc(stateDocRef, appState, { merge: true });
+    setStatus("Synchronisiert mit Firestore");
   } catch (err) {
     console.error("Fehler beim Speichern:", err);
+    setStatus("Fehler beim Speichern – Konsole prüfen");
   }
 }
 
-function openModal(id) {
-  document.getElementById(id)?.classList.remove("hidden");
-}
+function renderAdminUI() {
+  const panel = document.getElementById("admin-panel");
+  const loginBox = document.getElementById("admin-login-box");
+  const actionsBox = document.getElementById("admin-actions-box");
+  const badge = document.getElementById("admin-badge");
 
-function closeModal(id) {
-  document.getElementById(id)?.classList.add("hidden");
-}
-
-function toggleAdminMode() {
-  if (isAdmin) {
-    isAdmin = false;
-    updateAdminUI();
-    render();
-  } else {
-    const pinInput = document.getElementById("adminPinInput");
-    pinInput.value = "";
-    openModal("adminLoginModal");
-    setTimeout(() => pinInput.focus(), 50);
+  if (panel) panel.classList.toggle("hidden", !isAdminPanelOpen);
+  if (loginBox) loginBox.classList.toggle("hidden", isAdminUnlocked);
+  if (actionsBox) actionsBox.classList.toggle("hidden", !isAdminUnlocked);
+  if (badge) {
+    badge.textContent = isAdminUnlocked ? "Admin-Modus aktiv" : "Standard-Modus";
   }
 }
 
-function verifyAdminPin() {
-  const pinInput = document.getElementById("adminPinInput");
-  if (pinInput.value.trim() === ADMIN_PIN) {
-    isAdmin = true;
-    closeModal("adminLoginModal");
-    updateAdminUI();
-    render();
-  } else {
-    alert("Falscher PIN!");
-  }
-}
+function renderMemberSelect() {
+  const select = document.getElementById("active-member-select");
+  if (!select) return;
 
-function updateAdminUI() {
-  const toggleBtn = document.getElementById("toggleAdminBtn");
-  const addChallengeBtn = document.getElementById("openAddChallengeBtn");
+  const previousValue = select.value;
+  select.innerHTML = `<option value="">– Mitglied wählen –</option>`;
 
-  if (isAdmin) {
-    toggleBtn.textContent = "🔓 Admin-Modus aktiv (Beenden)";
-    toggleBtn.classList.remove("btn-outline");
-    toggleBtn.classList.add("btn-primary");
-    addChallengeBtn.classList.remove("hidden");
-  } else {
-    toggleBtn.textContent = "🔒 Admin-Modus aktivieren";
-    toggleBtn.classList.add("btn-outline");
-    toggleBtn.classList.remove("btn-primary");
-    addChallengeBtn.classList.add("hidden");
-  }
-}
-
-async function addMember() {
-  const input = document.getElementById("memberNameInput");
-  const name = input.value.trim();
-
-  if (!name) {
-    alert("Bitte deinen Namen eingeben.");
-    return;
-  }
-
-  if (state.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
-    alert("Dieser Name ist schon eingetragen.");
-    return;
-  }
-
-  state.members.push({ id: state.nextId++, name });
-  input.value = "";
-  closeModal("addMemberModal");
-  await saveState();
-}
-
-async function removeMember(memberId) {
-  if (!isAdmin) return;
-  if (!confirm("Mitglied wirklich entfernen?")) return;
-
-  state.members = state.members.filter((m) => m.id !== memberId);
-  state.challenges.forEach((ch) => {
-    if (ch.completions && ch.completions[memberId]) {
-      delete ch.completions[memberId];
-    }
+  appState.members.forEach((member) => {
+    const opt = document.createElement("option");
+    opt.value = member.id;
+    opt.textContent = member.name;
+    select.appendChild(opt);
   });
 
-  await saveState();
+  if (previousValue && appState.members.some((m) => m.id === previousValue)) {
+    select.value = previousValue;
+  } else if (appState.members.length > 0 && !select.value) {
+    select.value = appState.members[0].id;
+  }
 }
 
-function openAddChallengeModal() {
-  if (!isAdmin) return;
-  document.getElementById("challengeTitleInput").value = "";
-  document.querySelectorAll(".exercise-input").forEach((el) => (el.value = ""));
-  openModal("addChallengeModal");
-  setTimeout(() => document.getElementById("challengeTitleInput").focus(), 50);
-}
+function renderLeaderboard() {
+  const listEl = document.getElementById("leaderboard-list");
+  const infoEl = document.getElementById("ranking-period-info");
+  const monthTab = document.getElementById("tab-month-ranking");
+  const yearTab = document.getElementById("tab-year-ranking");
 
-async function addChallenge() {
-  if (!isAdmin) return;
+  const isYear = activeRankingMode === "year";
 
-  const title = document.getElementById("challengeTitleInput").value.trim();
-  const exercises = [...document.querySelectorAll(".exercise-input")]
-    .map((el) => el.value.trim())
-    .filter(Boolean);
+  if (monthTab) monthTab.classList.toggle("active", !isYear);
+  if (yearTab) yearTab.classList.toggle("active", isYear);
 
-  if (!title) {
-    alert("Bitte einen Titel eingeben.");
-    return;
-  }
-  if (exercises.length === 0) {
-    alert("Bitte mindestens eine Übung eintragen.");
-    return;
+  if (infoEl) {
+    infoEl.textContent = isYear
+      ? `Jahres-Ranking (${getCurrentYearKey()}) – zählt das ganze Jahr durch`
+      : `Monats-Ranking (${getCurrentMonthKey()}) – setzt sich jeden Monat auf 0 zurück`;
   }
 
-  const now = new Date();
-  state.challenges.unshift({
-    id: state.nextId++,
-    title,
-    date: now.toLocaleDateString("de-DE", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric"
-    }),
-    createdAt: now.getTime(),
-    exercises,
-    completions: {}
+  if (!listEl) return;
+  listEl.innerHTML = "";
+
+  if (appState.members.length === 0) {
+    const emptyLi = document.createElement("li");
+    emptyLi.textContent = "Noch keine Mitglieder eingetragen.";
+    listEl.appendChild(emptyLi);
+    return;
+  }
+
+  const sorted = [...appState.members].sort((a, b) => {
+    const ptsA = isYear ? (a.yearPoints || 0) : (a.monthPoints || 0);
+    const ptsB = isYear ? (b.yearPoints || 0) : (b.monthPoints || 0);
+    return ptsB - ptsA;
   });
 
-  closeModal("addChallengeModal");
-  await saveState();
-}
+  sorted.forEach((member, index) => {
+    const pts = isYear ? (member.yearPoints || 0) : (member.monthPoints || 0);
+    const li = document.createElement("li");
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = `${index + 1}. ${member.name}`;
 
-async function deleteChallenge(challengeId) {
-  if (!isAdmin) return;
-  if (!confirm("Challenge wirklich löschen?")) return;
+    const ptsSpan = document.createElement("strong");
+    ptsSpan.textContent = `${pts} Pkt.`;
 
-  state.challenges = state.challenges.filter((ch) => ch.id !== challengeId);
-  await saveState();
-}
-
-async function toggleExercise(challengeId, memberId, exerciseIndex) {
-  const challenge = state.challenges.find((ch) => ch.id === challengeId);
-  if (!challenge) return;
-
-  if (!challenge.completions) challenge.completions = {};
-  if (!Array.isArray(challenge.completions[memberId])) {
-    challenge.completions[memberId] = [];
-  }
-
-  const list = challenge.completions[memberId];
-  const pos = list.indexOf(exerciseIndex);
-  if (pos === -1) {
-    list.push(exerciseIndex);
-  } else {
-    list.splice(pos, 1);
-  }
-
-  await saveState();
-}
-
-function calculateWeeklyRanking() {
-  const weeklyChallenges = state.challenges.filter(isChallengeInCurrentWeek);
-
-  return state.members
-    .map((member) => {
-      let exercisesDone = 0;
-      let fullDays = 0;
-
-      weeklyChallenges.forEach((ch) => {
-        const done = (ch.completions && ch.completions[member.id]) || [];
-        exercisesDone += done.length;
-        if (ch.exercises.length > 0 && done.length === ch.exercises.length) {
-          fullDays += 1;
-        }
-      });
-
-      const points = exercisesDone + fullDays * 2;
-      return { ...member, exercisesDone, fullDays, points };
-    })
-    .sort((a, b) => b.points - a.points || b.exercisesDone - a.exercisesDone);
-}
-
-function render() {
-  document.getElementById("currentWeekLabel").textContent = formatCurrentWeekRange();
-  renderRanking();
-  renderMembers();
-  renderChallenges();
-}
-
-function renderRanking() {
-  const container = document.getElementById("rankingList");
-  const empty = document.getElementById("emptyRanking");
-
-  if (state.members.length === 0) {
-    container.innerHTML = "";
-    empty.classList.remove("hidden");
-    return;
-  }
-
-  empty.classList.add("hidden");
-  const ranking = calculateWeeklyRanking();
-  const medals = ["🥇", "🥈", "🥉"];
-
-  container.innerHTML = ranking
-    .map((item, idx) => {
-      const topClass = idx < 3 && item.points > 0 ? `top-${idx + 1}` : "";
-      const medal = idx < 3 && item.points > 0 ? medals[idx] : `${idx + 1}.`;
-
-      return `
-        <div class="rank-row ${topClass}">
-          <div class="rank-left">
-            <span class="rank-medal">${medal}</span>
-            <div>
-              <div class="rank-name">${escapeHtml(item.name)}</div>
-              <div class="rank-details">${item.exercisesDone} Übungen · ${item.fullDays} komplette Tage (diese Woche)</div>
-            </div>
-          </div>
-          <div class="rank-points">${item.points} Pkt.</div>
-        </div>
-      `;
-    })
-    .join("");
-}
-
-function renderMembers() {
-  const container = document.getElementById("memberList");
-  const empty = document.getElementById("emptyMembers");
-
-  if (state.members.length === 0) {
-    container.innerHTML = "";
-    empty.classList.remove("hidden");
-    return;
-  }
-
-  empty.classList.add("hidden");
-  container.innerHTML = state.members
-    .map(
-      (m) => `
-      <span class="member-tag">
-        ${escapeHtml(m.name)}
-        ${
-          isAdmin
-            ? `<button type="button" class="remove-btn" data-remove-member="${m.id}" title="Entfernen">&times;</button>`
-            : ""
-        }
-      </span>
-    `
-    )
-    .join("");
+    li.appendChild(nameSpan);
+    li.appendChild(ptsSpan);
+    listEl.appendChild(li);
+  });
 }
 
 function renderChallenges() {
-  const container = document.getElementById("challengeList");
-  const empty = document.getElementById("emptyChallenges");
+  const listEl = document.getElementById("challenges-list");
+  if (!listEl) return;
+  listEl.innerHTML = "";
 
-  if (state.challenges.length === 0) {
-    container.innerHTML = "";
-    empty.classList.remove("hidden");
+  if (appState.challenges.length === 0) {
+    const emptyLi = document.createElement("li");
+    emptyLi.textContent = "Noch keine Aufgaben angelegt.";
+    listEl.appendChild(emptyLi);
     return;
   }
 
-  empty.classList.add("hidden");
-  container.innerHTML = state.challenges
-    .map((ch) => {
-      const inCurrentWeek = isChallengeInCurrentWeek(ch);
-      const weekBadge = inCurrentWeek
-        ? `<span class="week-tag">Diese Woche</span>`
-        : `<span class="week-tag old-week">Vorwoche</span>`;
+  appState.challenges.forEach((ch) => {
+    const titleText = ch.title || (Array.isArray(ch.exercises) && ch.exercises[0]) || "Aufgabe";
+    const pts = Number(ch.points) || 10;
 
-      const gridHtml =
-        state.members.length === 0
-          ? `<p class="subtitle">Tragt euch oben ein, um Übungen abzuhaken.</p>`
-          : `<div class="member-progress-grid">
-              ${state.members
-                .map((m) => {
-                  const doneIndices = (ch.completions && ch.completions[m.id]) || [];
-                  const allDone =
-                    ch.exercises.length > 0 && doneIndices.length === ch.exercises.length;
+    const li = document.createElement("li");
+    const infoSpan = document.createElement("span");
+    infoSpan.textContent = `${titleText} (+${pts} Pkt.)`;
 
-                  return `
-                    <div class="member-box ${allDone ? "all-done" : ""}">
-                      <div class="member-box-header">
-                        <span class="member-box-name">${escapeHtml(m.name)}</span>
-                        <span class="member-box-status">
-                          ${allDone ? "✅ Komplett" : `${doneIndices.length}/${ch.exercises.length}`}
-                        </span>
-                      </div>
-                      <div class="checklist">
-                        ${ch.exercises
-                          .map((ex, exIdx) => {
-                            const checked = doneIndices.includes(exIdx);
-                            return `
-                              <label class="check-item ${checked ? "checked" : ""}">
-                                <input
-                                  type="checkbox"
-                                  data-challenge-id="${ch.id}"
-                                  data-member-id="${m.id}"
-                                  data-exercise-index="${exIdx}"
-                                  ${checked ? "checked" : ""}
-                                >
-                                <span>${escapeHtml(ex)}</span>
-                              </label>
-                            `;
-                          })
-                          .join("")}
-                      </div>
-                    </div>
-                  `;
-                })
-                .join("")}
-            </div>`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "challenge-done-btn";
+    btn.textContent = "Erledigt";
+    btn.addEventListener("click", () => completeChallenge(ch.id, pts, titleText));
 
-      return `
-        <div class="challenge-item">
-          <div class="challenge-header">
-            <div>
-              <div class="challenge-title">${escapeHtml(ch.title)} ${weekBadge}</div>
-              <div class="challenge-date">📅 ${escapeHtml(ch.date)} · ${ch.exercises.length} Übungen</div>
-            </div>
-            ${
-              isAdmin
-                ? `<button type="button" class="btn btn-danger btn-xs" data-delete-challenge="${ch.id}">✕ Löschen</button>`
-                : ""
-            }
-          </div>
-          ${gridHtml}
-        </div>
-      `;
-    })
-    .join("");
+    li.appendChild(infoSpan);
+    li.appendChild(btn);
+    listEl.appendChild(li);
+  });
 }
 
-function escapeHtml(str) {
-  const div = document.createElement("div");
-  div.textContent = String(str);
-  return div.innerHTML;
+function render() {
+  renderAdminUI();
+  renderMemberSelect();
+  renderLeaderboard();
+  renderChallenges();
+}
+
+async function completeChallenge(challengeId, pts, titleText) {
+  const select = document.getElementById("active-member-select");
+  const memberId = select ? select.value : "";
+
+  if (!memberId) {
+    setStatus("Bitte zuerst ein Mitglied auswählen.");
+    return;
+  }
+
+  const member = appState.members.find((m) => m.id === memberId);
+  if (!member) return;
+
+  member.monthPoints = (member.monthPoints || 0) + pts;
+  member.yearPoints = (member.yearPoints || 0) + pts;
+  member.points = member.monthPoints;
+
+  appState.challenges = appState.challenges.map((ch) => {
+    if (ch.id !== challengeId) return ch;
+    const completions = Array.isArray(ch.completions) ? [...ch.completions] : [];
+    completions.push({
+      memberId: member.id,
+      memberName: member.name,
+      exercise: titleText,
+      date: getTodayDateString(),
+      createdAt: Date.now()
+    });
+    return { ...ch, completions };
+  });
+
+  render();
+  await saveState();
 }
 
 function bindEvents() {
-  document.getElementById("toggleAdminBtn").addEventListener("click", toggleAdminMode);
-  document.getElementById("cancelAdminBtn").addEventListener("click", () => closeModal("adminLoginModal"));
-  document.getElementById("confirmAdminBtn").addEventListener("click", verifyAdminPin);
-
-  document.getElementById("openAddMemberBtn").addEventListener("click", () => {
-    const input = document.getElementById("memberNameInput");
-    input.value = "";
-    openModal("addMemberModal");
-    setTimeout(() => input.focus(), 50);
-  });
-  document.getElementById("cancelMemberBtn").addEventListener("click", () => closeModal("addMemberModal"));
-  document.getElementById("confirmAddMemberBtn").addEventListener("click", addMember);
-
-  document.getElementById("openAddChallengeBtn").addEventListener("click", openAddChallengeModal);
-  document.getElementById("cancelChallengeBtn").addEventListener("click", () => closeModal("addChallengeModal"));
-  document.getElementById("confirmAddChallengeBtn").addEventListener("click", addChallenge);
-
-  document.getElementById("memberList").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-remove-member]");
-    if (btn) removeMember(Number(btn.dataset.removeMember));
-  });
-
-  document.getElementById("challengeList").addEventListener("click", (e) => {
-    const delBtn = e.target.closest("[data-delete-challenge]");
-    if (delBtn) deleteChallenge(Number(delBtn.dataset.deleteChallenge));
-  });
-
-  document.getElementById("challengeList").addEventListener("change", (e) => {
-    const cb = e.target.closest('input[type="checkbox"][data-challenge-id]');
-    if (cb) {
-      toggleExercise(
-        Number(cb.dataset.challengeId),
-        Number(cb.dataset.memberId),
-        Number(cb.dataset.exerciseIndex)
-      );
-    }
-  });
-
-  document.querySelectorAll(".modal-overlay").forEach((overlay) => {
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) overlay.classList.add("hidden");
+  const toggleBtn = document.getElementById("admin-toggle-btn");
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", () => {
+      isAdminPanelOpen = !isAdminPanelOpen;
+      renderAdminUI();
     });
-  });
+  }
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      document.querySelectorAll(".modal-overlay:not(.hidden)").forEach((el) => el.classList.add("hidden"));
-    }
-  });
+  const loginBtn = document.getElementById("admin-login-btn");
+  if (loginBtn) {
+    loginBtn.addEventListener("click", () => {
+      const pinInput = document.getElementById("admin-pin-input");
+      const enteredPin = pinInput ? pinInput.value.trim() : "";
+      if (enteredPin === ADMIN_PIN) {
+        isAdminUnlocked = true;
+        if (pinInput) pinInput.value = "";
+        setStatus("Admin-Modus freigeschaltet");
+        render();
+      } else {
+        setStatus("Falscher Admin-PIN");
+      }
+    });
+  }
+
+  const logoutBtn = document.getElementById("admin-logout-btn");
+  if (logoutBtn) {
+    logoutBtn.addEventListener("click", () => {
+      isAdminUnlocked = false;
+      isAdminPanelOpen = false;
+      setStatus("Admin-Modus beendet");
+      render();
+    });
+  }
+
+  const addMemberBtn = document.getElementById("add-member-btn");
+  if (addMemberBtn) {
+    addMemberBtn.addEventListener("click", async () => {
+      if (!isAdminUnlocked) return;
+      const input = document.getElementById("new-member-input");
+      const name = input ? input.value.trim() : "";
+      if (!name) return;
+
+      appState.members.push({
+        id: String(Date.now()),
+        name,
+        monthPoints: 0,
+        yearPoints: 0,
+        points: 0
+      });
+
+      if (input) input.value = "";
+      render();
+      await saveState();
+    });
+  }
+
+  const addChallengeBtn = document.getElementById("add-challenge-btn");
+  if (addChallengeBtn) {
+    addChallengeBtn.addEventListener("click", async () => {
+      if (!isAdminUnlocked) return;
+      const titleInput = document.getElementById("new-challenge-title");
+      const ptsInput = document.getElementById("new-challenge-points");
+      const title = titleInput ? titleInput.value.trim() : "";
+      const pts = ptsInput ? Math.max(1, Number(ptsInput.value) || 10) : 10;
+      if (!title) return;
+
+      appState.challenges.push({
+        id: Date.now(),
+        title,
+        points: pts,
+        date: getTodayDateString(),
+        exercises: [title],
+        completions: []
+      });
+
+      if (titleInput) titleInput.value = "";
+      render();
+      await saveState();
+    });
+  }
+
+  const monthTab = document.getElementById("tab-month-ranking");
+  if (monthTab) {
+    monthTab.addEventListener("click", () => {
+      activeRankingMode = "month";
+      renderLeaderboard();
+    });
+  }
+
+  const yearTab = document.getElementById("tab-year-ranking");
+  if (yearTab) {
+    yearTab.addEventListener("click", () => {
+      activeRankingMode = "year";
+      renderLeaderboard();
+    });
+  }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+async function initApp() {
   bindEvents();
-  updateAdminUI();
   render();
-  initRealtimeSync();
-});
+
+  try {
+    const snap = await getDoc(stateDocRef);
+    const existing = snap.exists() ? snap.data() : {};
+    const { state, changed } = normalizeAndSyncState(existing);
+    appState = state;
+    render();
+    if (changed || !snap.exists()) {
+      await saveState();
+    } else {
+      setStatus("Verbunden mit Firestore");
+    }
+  } catch (err) {
+    console.error("Initiales Laden fehlgeschlagen:", err);
+    setStatus("Verbindungsfehler zu Firestore");
+  }
+
+  onSnapshot(
+    stateDocRef,
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      const { state } = normalizeAndSyncState(snapshot.data());
+      appState = state;
+      render();
+      setStatus("Live synchronisiert");
+    },
+    (err) => {
+      console.error("Live-Sync Fehler:", err);
+    }
+  );
+}
+
+initApp();
