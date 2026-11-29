@@ -8,7 +8,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 // HIER DEINEN PIN UND DEINE FIREBASE-DATEN EINTRAGEN:
-const ADMIN_PIN = "4829";
+const ADMIN_PIN = "5555";
 
 const firebaseConfig = {
   apiKey: "DEIN_API_KEY",
