@@ -12,9 +12,12 @@
     <header class="app-header">
       <div>
         <h1>🏆 Familien Sport</h1>
-        <p class="subtitle">Deine täglichen Übungen privat abhaken · Monats- &amp; Jahres-Ranking</p>
+        <p class="subtitle">Wochen-Übungen täglich abhaken · Monats- &amp; Jahresranking</p>
       </div>
-      <div class="role-switch">
+      <div class="header-actions">
+        <button type="button" id="toggleThemeBtn" class="btn btn-outline btn-sm">
+          🌙 Dark Mode
+        </button>
         <button type="button" id="toggleAdminBtn" class="btn btn-outline btn-sm">
           🔒 Admin-Modus aktivieren
         </button>
@@ -24,7 +27,7 @@
     <section class="card ranking-card">
       <div class="card-header">
         <div>
-          <h2>🥇 Familien-Ranking</h2>
+          <h2>🥇 Ranking</h2>
           <div id="rankingPeriodLabel" class="week-label"></div>
         </div>
         <div class="ranking-tabs" role="tablist" aria-label="Ranking Zeitraum">
@@ -38,13 +41,13 @@
       </div>
       <div id="rankingList" class="ranking-list"></div>
       <div class="empty-state" id="emptyRanking">
-        <p>Noch keine Punkte vergeben. Wähle dein Profil und hake Übungen ab!</p>
+        <p>Noch keine Punkte vergeben.</p>
       </div>
     </section>
 
     <section class="card">
       <div class="card-header">
-        <h2>👤 Mein Profil</h2>
+        <h2>👤 Mein Gerät / Profil</h2>
         <div class="member-actions">
           <label for="activeMemberSelect" class="sr-only">Ich bin</label>
           <select id="activeMemberSelect" class="profile-select">
@@ -112,7 +115,7 @@
   <div id="addChallengeModal" class="modal-overlay hidden">
     <div class="modal">
       <h2>🏋️ Wochen-Übungen anlegen</h2>
-      <p class="modal-hint">Gilt von Montag bis Sonntag 23:59 für alle. Jeder hakt täglich privat ab.</p>
+      <p class="modal-hint">Gilt von Montag bis Sonntag 23:59 für alle. Jeder hakt täglich einmal ab.</p>
       <div class="form-group">
         <label for="challengeTitleInput">Titel</label>
         <input type="text" id="challengeTitleInput" placeholder="z. B. Wochen-Challenge – Ganzkörper" maxlength="60">
