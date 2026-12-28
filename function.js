@@ -17,6 +17,7 @@ const firebaseConfig = {
 };
 
 const ADMIN_PIN = "1805";
+const ACTIVE_MEMBER_KEY = "familienSport_activeMemberId";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -24,11 +25,23 @@ const stateDocRef = doc(db, "familienSport", "hauptDaten");
 
 let isAdmin = false;
 let permissionAlertShown = false;
+let activeMemberId = Number(localStorage.getItem(ACTIVE_MEMBER_KEY)) || null;
 let state = {
   members: [],
   challenges: [],
   nextId: 1
 };
+
+function setActiveMember(id) {
+  const parsed = Number(id);
+  activeMemberId = parsed > 0 ? parsed : null;
+  if (activeMemberId) {
+    localStorage.setItem(ACTIVE_MEMBER_KEY, String(activeMemberId));
+  } else {
+    localStorage.removeItem(ACTIVE_MEMBER_KEY);
+  }
+  render();
+}
 
 function toDateKey(date = new Date()) {
   const d = new Date(date);
@@ -74,6 +87,17 @@ function formatTodayLabel() {
     month: "2-digit",
     year: "numeric"
   })}`;
+}
+
+function formatProfileHint() {
+  if (isAdmin) {
+    return "Admin-Modus aktiv: Du kannst bei allen Teilnehmern abhaken.";
+  }
+  const activeMember = state.members.find((m) => m.id === activeMemberId);
+  if (activeMember) {
+    return `Aktives Profil: ${activeMember.name} (nur deine eigene Box ist freigeschaltet).`;
+  }
+  return "Bitte oben bei Teilnehmer dein Profil auswählen, um Übungen abzuhaken.";
 }
 
 function isChallengeInCurrentWeek(ch) {
@@ -218,12 +242,18 @@ async function addMember() {
     return;
   }
 
-  if (state.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
-    alert("Dieser Name ist schon eingetragen.");
+  const existing = state.members.find((m) => m.name.toLowerCase() === name.toLowerCase());
+  if (existing) {
+    setActiveMember(existing.id);
+    input.value = "";
+    closeModal("addMemberModal");
+    alert("Dieser Name ist schon eingetragen – dein Profil wurde aktiviert.");
     return;
   }
 
-  state.members.push({ id: state.nextId++, name });
+  const newMember = { id: state.nextId++, name };
+  state.members.push(newMember);
+  setActiveMember(newMember.id);
   input.value = "";
   closeModal("addMemberModal");
   await saveState();
@@ -235,6 +265,9 @@ async function removeMember(memberId) {
 
   const key = String(memberId);
   state.members = state.members.filter((m) => m.id !== memberId);
+  if (activeMemberId === memberId) {
+    setActiveMember(null);
+  }
   state.challenges.forEach((ch) => {
     if (!ch.completions) return;
     for (const dayKey of Object.keys(ch.completions)) {
@@ -299,6 +332,11 @@ async function deleteChallenge(challengeId) {
 }
 
 async function toggleExercise(challengeId, memberId, exerciseIndex) {
+  if (!isAdmin && Number(memberId) !== activeMemberId) {
+    render();
+    return;
+  }
+
   const challenge = state.challenges.find((ch) => ch.id === challengeId);
   if (!challenge || !isChallengeInCurrentWeek(challenge)) return;
 
@@ -357,11 +395,32 @@ function calculateWeeklyRanking() {
 }
 
 function render() {
+  if (activeMemberId && !state.members.some((m) => m.id === activeMemberId)) {
+    activeMemberId = null;
+    localStorage.removeItem(ACTIVE_MEMBER_KEY);
+  }
+
   document.getElementById("currentWeekLabel").textContent = formatCurrentWeekRange();
   document.getElementById("currentDayLabel").textContent = formatTodayLabel();
+  document.getElementById("profileHintLabel").textContent = formatProfileHint();
+  renderActiveMemberSelect();
   renderRanking();
   renderMembers();
   renderChallenges();
+}
+
+function renderActiveMemberSelect() {
+  const select = document.getElementById("activeMemberSelect");
+  if (!select) return;
+
+  select.innerHTML =
+    `<option value="">Wer bist du? (Profil wählen)</option>` +
+    state.members
+      .map(
+        (m) =>
+          `<option value="${m.id}" ${m.id === activeMemberId ? "selected" : ""}>${escapeHtml(m.name)}</option>`
+      )
+      .join("");
 }
 
 function renderRanking() {
@@ -413,7 +472,7 @@ function renderMembers() {
   container.innerHTML = state.members
     .map(
       (m) => `
-      <span class="member-tag">
+      <span class="member-tag ${m.id === activeMemberId ? "is-active" : ""}">
         ${escapeHtml(m.name)}
         ${
           isAdmin
@@ -456,11 +515,13 @@ function renderChallenges() {
                   const doneIndices = Array.isArray(todayMap[memberKey]) ? todayMap[memberKey] : [];
                   const allDone =
                     ch.exercises.length > 0 && doneIndices.length === ch.exercises.length;
+                  const isSelf = m.id === activeMemberId;
+                  const canEditMember = isAdmin || isSelf;
 
                   return `
-                    <div class="member-box ${allDone ? "all-done" : ""}">
+                    <div class="member-box ${allDone ? "all-done" : ""} ${isSelf ? "is-self" : ""} ${!canEditMember ? "locked" : ""}">
                       <div class="member-box-header">
-                        <span class="member-box-name">${escapeHtml(m.name)}</span>
+                        <span class="member-box-name">${escapeHtml(m.name)}${isSelf ? " (Du)" : ""}</span>
                         <span class="member-box-status">
                           ${allDone ? "✅ Heute komplett" : `${doneIndices.length}/${ch.exercises.length} heute`}
                         </span>
@@ -477,6 +538,7 @@ function renderChallenges() {
                                   data-member-id="${m.id}"
                                   data-exercise-index="${exIdx}"
                                   ${checked ? "checked" : ""}
+                                  ${canEditMember ? "" : "disabled"}
                                 >
                                 <span>${escapeHtml(ex)}</span>
                               </label>
@@ -517,6 +579,10 @@ function escapeHtml(str) {
 }
 
 function bindEvents() {
+  document.getElementById("activeMemberSelect").addEventListener("change", (e) => {
+    setActiveMember(e.target.value);
+  });
+
   document.getElementById("toggleAdminBtn").addEventListener("click", toggleAdminMode);
   document.getElementById("cancelAdminBtn").addEventListener("click", () => closeModal("adminLoginModal"));
   document.getElementById("confirmAdminBtn").addEventListener("click", verifyAdminPin);
