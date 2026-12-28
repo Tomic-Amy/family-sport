@@ -152,17 +152,26 @@ body {
   margin-bottom: 14px;
 }
 
-/* Fix: Monat/Jahr-Tabs springen beim Umschalten nicht mehr */
+/* Fester Ranking-Header: Monat und Jahr springen nie mehr */
 .ranking-card .card-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
 }
 
 .ranking-card .ranking-tabs {
-  justify-self: end;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  max-width: 280px;
+  align-self: flex-start;
   flex-shrink: 0;
+}
+
+.ranking-card .tab-btn {
+  text-align: center;
+  width: 100%;
 }
 
 .chip {
@@ -256,128 +265,4 @@ body {
 
 .rank-row.top-1 {
   background: linear-gradient(90deg, rgba(255, 209, 59, 0.25), rgba(255, 59, 107, 0.14));
-  border-color: rgba(255, 209, 59, 0.7);
-  box-shadow: 0 10px 26px rgba(255, 209, 59, 0.16);
-}
-
-.rank-row.top-2 { border-color: rgba(148, 163, 184, 0.65); }
-.rank-row.top-3 { border-color: rgba(255, 138, 61, 0.65); }
-
-.rank-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.rank-medal {
-  font-size: 1.3rem;
-  min-width: 30px;
-  text-align: center;
-  font-weight: 900;
-}
-
-.rank-name {
-  font-weight: 800;
-  font-size: 1.02rem;
-}
-
-.rank-points {
-  font-weight: 900;
-  font-size: 0.94rem;
-  padding: 5px 13px;
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--neon);
-  border: 1px solid var(--line);
-  white-space: nowrap;
-}
-
-.member-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.profile-select {
-  padding: 8px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--panel-2);
-  color: var(--ink);
-  font-weight: 700;
-  font-size: 0.84rem;
-}
-
-.member-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.member-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 13px;
-  border-radius: 999px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  font-weight: 700;
-  font-size: 0.86rem;
-}
-
-.member-tag.is-active {
-  background: var(--neon);
-  color: var(--neon-ink);
-  border-color: transparent;
-}
-
-.member-tag .remove-btn {
-  background: none;
-  border: none;
-  color: var(--fire);
-  font-weight: 900;
-  font-size: 1.1rem;
-  cursor: pointer;
-}
-
-.challenge-item {
-  border-radius: 18px;
-  padding: 18px;
-  margin-bottom: 12px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-}
-
-.challenge-item.is-complete {
-  border-color: var(--neon);
-  box-shadow: 0 0 0 1px var(--neon), 0 12px 28px var(--glow);
-}
-
-.challenge-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.challenge-right {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.challenge-title {
-  font-size: 1.1rem;
-  font-weight: 900;
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.challenge-date {
-  font-size: 0.7
+  border
