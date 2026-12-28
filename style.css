@@ -211,6 +211,23 @@ body {
   white-space: nowrap;
 }
 
+.member-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-select {
+  padding: 6px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
 .member-list {
   display: flex;
   flex-wrap: wrap;
@@ -227,6 +244,12 @@ body {
   border-radius: 999px;
   font-weight: 500;
   font-size: 0.9rem;
+}
+
+.member-tag.is-active {
+  background: #eef2ff;
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .member-tag .remove-btn {
@@ -291,6 +314,18 @@ body {
   border-radius: 10px;
   padding: 12px 14px;
   background: #f8fafc;
+}
+
+.member-box.is-self {
+  border-color: var(--primary);
+}
+
+.member-box.locked {
+  opacity: 0.72;
+}
+
+.member-box.locked .check-item {
+  cursor: not-allowed;
 }
 
 .member-box.all-done {
@@ -433,6 +468,15 @@ input:focus {
   padding: 20px;
   color: var(--text-muted);
   font-size: 0.9rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .hidden {
