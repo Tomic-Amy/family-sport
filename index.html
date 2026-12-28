@@ -38,7 +38,13 @@
     <section class="card">
       <div class="card-header">
         <h2>👨‍👩‍👧‍👦 Teilnehmer</h2>
-        <button type="button" id="openAddMemberBtn" class="btn btn-primary btn-sm">+ Selbst eintragen</button>
+        <div class="member-actions">
+          <label for="activeMemberSelect" class="sr-only">Ich bin</label>
+          <select id="activeMemberSelect" class="profile-select">
+            <option value="">Wer bist du? (Profil wählen)</option>
+          </select>
+          <button type="button" id="openAddMemberBtn" class="btn btn-primary btn-sm">+ Selbst eintragen</button>
+        </div>
       </div>
       <div class="member-list" id="memberList"></div>
       <div class="empty-state" id="emptyMembers">
@@ -51,6 +57,7 @@
         <div>
           <h2>⚡ Tages-Übungen</h2>
           <div id="currentDayLabel" class="week-label"></div>
+          <div id="profileHintLabel" class="week-label"></div>
         </div>
         <button type="button" id="openAddChallengeBtn" class="btn btn-primary btn-sm hidden">
           + Tages-Übungen eintragen
