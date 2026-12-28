@@ -23,6 +23,7 @@ const db = getFirestore(app);
 const stateDocRef = doc(db, "familienSport", "hauptDaten");
 
 let isAdmin = false;
+let permissionAlertShown = false;
 let state = {
   members: [],
   challenges: [],
@@ -84,7 +85,6 @@ function isChallengeInCurrentWeek(ch) {
 function normalizeCompletions(completions) {
   if (!completions || typeof completions !== "object") return {};
 
-  // Abwärtskompatibilität falls alte Daten { memberId: [0, 1] } vorliegen
   const todayKey = toDateKey();
   const normalized = {};
 
@@ -103,10 +103,25 @@ function normalizeCompletions(completions) {
   return normalized;
 }
 
+function handleFirestoreError(error) {
+  console.error("Firebase Fehler:", error);
+  if (error?.code === "permission-denied") {
+    if (!permissionAlertShown) {
+      permissionAlertShown = true;
+      alert(
+        "Firestore blockiert den Zugriff (Missing or insufficient permissions). Bitte die Regeln aus firestore.rules in der Firebase Console veröffentlichen."
+      );
+    }
+    return;
+  }
+  alert("Verbindung zu Firebase fehlgeschlagen. Bitte firebaseConfig und Netzwerk prüfen.");
+}
+
 function initRealtimeSync() {
   onSnapshot(
     stateDocRef,
     (snapshot) => {
+      permissionAlertShown = false;
       if (snapshot.exists()) {
         const data = snapshot.data();
         state.members = Array.isArray(data.members) ? data.members : [];
@@ -123,21 +138,24 @@ function initRealtimeSync() {
       render();
     },
     (error) => {
-      console.error("Firebase Fehler:", error);
-      alert("Verbindung zu Firebase fehlgeschlagen. Bitte firebaseConfig prüfen.");
+      handleFirestoreError(error);
     }
   );
 }
 
 async function saveState() {
   try {
-    await setDoc(stateDocRef, {
-      members: state.members,
-      challenges: state.challenges,
-      nextId: state.nextId
-    });
+    await setDoc(
+      stateDocRef,
+      {
+        members: state.members,
+        challenges: state.challenges,
+        nextId: state.nextId
+      },
+      { merge: true }
+    );
   } catch (err) {
-    console.error("Fehler beim Speichern:", err);
+    handleFirestoreError(err);
   }
 }
 
