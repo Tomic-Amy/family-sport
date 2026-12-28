@@ -26,7 +26,7 @@ const stateDocRef = doc(db, "familienSport", "hauptDaten");
 
 let isAdmin = false;
 let permissionAlertShown = false;
-let rankingMode = "month"; // "month" | "year"
+let rankingMode = "month";
 let activeMemberId = Number(localStorage.getItem(ACTIVE_MEMBER_KEY)) || null;
 let state = {
   members: [],
@@ -38,7 +38,6 @@ function applyTheme(theme) {
   const isDark = theme === "dark";
   document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
   localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
-
   const btn = document.getElementById("toggleThemeBtn");
   if (btn) {
     btn.textContent = isDark ? "☀️ Light Mode" : "🌙 Dark Mode";
@@ -66,12 +65,14 @@ function setRankingMode(mode) {
   const monthTab = document.getElementById("tabMonthRanking");
   const yearTab = document.getElementById("tabYearRanking");
 
-  monthTab?.classList.toggle("active", rankingMode === "month");
-  monthTab?.setAttribute("aria-selected", String(rankingMode === "month"));
-
-  yearTab?.classList.toggle("active", rankingMode === "year");
-  yearTab?.setAttribute("aria-selected", String(rankingMode === "year"));
-
+  if (monthTab) {
+    monthTab.classList.toggle("active", rankingMode === "month");
+    monthTab.setAttribute("aria-selected", String(rankingMode === "month"));
+  }
+  if (yearTab) {
+    yearTab.classList.toggle("active", rankingMode === "year");
+    yearTab.setAttribute("aria-selected", String(rankingMode === "year"));
+  }
   renderRanking();
 }
 
@@ -134,7 +135,7 @@ function normalizeCompletions(completions) {
   for (const [key, value] of Object.entries(completions)) {
     if (Array.isArray(value)) {
       if (!normalized[todayKey]) normalized[todayKey] = {};
-      normalized[todayKey][String(key)] = [...value];
+      normalized[todayKey][String(key)] = [...new Set(value)];
     } else if (value && typeof value === "object") {
       normalized[key] = {};
       for (const [memberId, indices] of Object.entries(value)) {
@@ -148,16 +149,14 @@ function normalizeCompletions(completions) {
 
 function handleFirestoreError(error) {
   console.error("Firebase Fehler:", error);
-  if (error?.code === "permission-denied") {
+  if (error && error.code === "permission-denied") {
     if (!permissionAlertShown) {
       permissionAlertShown = true;
-      alert(
-        "Firestore blockiert den Zugriff (Missing or insufficient permissions). Bitte die Regeln aus firestore.rules in der Firebase Console veröffentlichen."
-      );
+      alert("Firestore blockiert den Zugriff. Bitte die Regeln in der Firebase Console prüfen.");
     }
     return;
   }
-  alert("Verbindung zu Firebase fehlgeschlagen. Bitte firebaseConfig und Netzwerk prüfen.");
+  alert("Verbindung zu Firebase fehlgeschlagen. Bitte Netzwerk prüfen.");
 }
 
 function initRealtimeSync() {
@@ -203,11 +202,13 @@ async function saveState() {
 }
 
 function openModal(id) {
-  document.getElementById(id)?.classList.remove("hidden");
+  const el = document.getElementById(id);
+  if (el) el.classList.remove("hidden");
 }
 
 function closeModal(id) {
-  document.getElementById(id)?.classList.add("hidden");
+  const el = document.getElementById(id);
+  if (el) el.classList.add("hidden");
 }
 
 function toggleAdminMode() {
@@ -217,15 +218,15 @@ function toggleAdminMode() {
     render();
   } else {
     const pinInput = document.getElementById("adminPinInput");
-    pinInput.value = "";
+    if (pinInput) pinInput.value = "";
     openModal("adminLoginModal");
-    setTimeout(() => pinInput.focus(), 50);
+    setTimeout(() => pinInput && pinInput.focus(), 50);
   }
 }
 
 function verifyAdminPin() {
   const pinInput = document.getElementById("adminPinInput");
-  if (pinInput.value.trim() === ADMIN_PIN) {
+  if (pinInput && pinInput.value.trim() === ADMIN_PIN) {
     isAdmin = true;
     closeModal("adminLoginModal");
     updateAdminUI();
@@ -238,22 +239,24 @@ function verifyAdminPin() {
 function updateAdminUI() {
   const toggleBtn = document.getElementById("toggleAdminBtn");
   const addChallengeBtn = document.getElementById("openAddChallengeBtn");
+  if (!toggleBtn || !addChallengeBtn) return;
 
   if (isAdmin) {
-    toggleBtn.textContent = "🔓 Admin-Modus aktiv (Beenden)";
-    toggleBtn.classList.remove("btn-outline");
+    toggleBtn.textContent = "🔓 Admin aktiv";
     toggleBtn.classList.add("btn-primary");
+    toggleBtn.classList.remove("btn-glass");
     addChallengeBtn.classList.remove("hidden");
   } else {
-    toggleBtn.textContent = "🔒 Admin-Modus aktivieren";
-    toggleBtn.classList.add("btn-outline");
+    toggleBtn.textContent = "🔒 Admin";
     toggleBtn.classList.remove("btn-primary");
+    toggleBtn.classList.add("btn-glass");
     addChallengeBtn.classList.add("hidden");
   }
 }
 
 async function addMember() {
   const input = document.getElementById("memberNameInput");
+  if (!input) return;
   const name = input.value.trim();
 
   if (!name) {
@@ -266,7 +269,7 @@ async function addMember() {
     setActiveMember(existing.id);
     input.value = "";
     closeModal("addMemberModal");
-    alert("Dieser Name ist schon eingetragen – dein Profil wurde auf diesem Gerät aktiviert.");
+    alert("Dieser Name ist schon eingetragen – dein Profil wurde aktiviert.");
     return;
   }
 
@@ -301,16 +304,20 @@ async function removeMember(memberId) {
 
 function openAddChallengeModal() {
   if (!isAdmin) return;
-  document.getElementById("challengeTitleInput").value = "";
-  document.querySelectorAll(".exercise-input").forEach((el) => (el.value = ""));
+  const titleInput = document.getElementById("challengeTitleInput");
+  if (titleInput) titleInput.value = "";
+  document.querySelectorAll(".exercise-input").forEach((el) => {
+    el.value = "";
+  });
   openModal("addChallengeModal");
-  setTimeout(() => document.getElementById("challengeTitleInput").focus(), 50);
+  setTimeout(() => titleInput && titleInput.focus(), 50);
 }
 
 async function addChallenge() {
   if (!isAdmin) return;
 
-  const title = document.getElementById("challengeTitleInput").value.trim();
+  const titleInput = document.getElementById("challengeTitleInput");
+  const title = titleInput ? titleInput.value.trim() : "";
   const exercises = [...document.querySelectorAll(".exercise-input")]
     .map((el) => el.value.trim())
     .filter(Boolean);
@@ -423,8 +430,11 @@ function render() {
     localStorage.removeItem(ACTIVE_MEMBER_KEY);
   }
 
-  document.getElementById("currentWeekLabel").textContent = formatCurrentWeekRange();
-  document.getElementById("currentDayLabel").textContent = formatTodayLabel();
+  const weekEl = document.getElementById("currentWeekLabel");
+  const dayEl = document.getElementById("currentDayLabel");
+  if (weekEl) weekEl.textContent = formatCurrentWeekRange();
+  if (dayEl) dayEl.textContent = formatTodayLabel();
+
   renderActiveMemberSelect();
   renderRanking();
   renderMembers();
@@ -448,7 +458,9 @@ function renderActiveMemberSelect() {
 function renderRanking() {
   const container = document.getElementById("rankingList");
   const empty = document.getElementById("emptyRanking");
-  document.getElementById("rankingPeriodLabel").textContent = formatRankingPeriodLabel();
+  const periodLabel = document.getElementById("rankingPeriodLabel");
+  if (periodLabel) periodLabel.textContent = formatRankingPeriodLabel();
+  if (!container || !empty) return;
 
   if (state.members.length === 0) {
     container.innerHTML = "";
@@ -481,6 +493,7 @@ function renderRanking() {
 function renderMembers() {
   const container = document.getElementById("memberList");
   const empty = document.getElementById("emptyMembers");
+  if (!container || !empty) return;
 
   if (state.members.length === 0) {
     container.innerHTML = "";
@@ -508,6 +521,7 @@ function renderMembers() {
 function renderChallenges() {
   const container = document.getElementById("challengeList");
   const empty = document.getElementById("emptyChallenges");
+  if (!container || !empty) return;
 
   const activeChallenges = state.challenges.filter(isChallengeInCurrentWeek);
   const todayKey = toDateKey();
@@ -523,7 +537,7 @@ function renderChallenges() {
   if (!activeMemberId) {
     container.innerHTML = `
       <div class="empty-state">
-        <p>Wähle oben unter <strong>Mein Gerät / Profil</strong> deinen Namen aus, um deine eigenen Übungen für heute abzuhaken.</p>
+        <p>Wähle oben unter <strong>Mein Gerät / Profil</strong> deinen Namen aus, um deine Übungen abzuhaken.</p>
       </div>
     `;
     return;
@@ -536,19 +550,21 @@ function renderChallenges() {
       const completions = normalizeCompletions(ch.completions);
       const todayMap = completions[todayKey] || {};
       const doneIndices = Array.isArray(todayMap[memberKey]) ? todayMap[memberKey] : [];
-      const allDone = ch.exercises.length > 0 && doneIndices.length === ch.exercises.length;
-      const weekBadge = `<span class="week-tag">Mo–So</span>`;
+      const total = ch.exercises.length;
+      const doneCount = doneIndices.length;
+      const allDone = total > 0 && doneCount === total;
+      const percent = total > 0 ? Math.round((doneCount / total) * 100) : 0;
 
       return `
-        <div class="challenge-item">
+        <div class="challenge-item ${allDone ? "is-complete" : ""}">
           <div class="challenge-header">
             <div>
-              <div class="challenge-title">${escapeHtml(ch.title)} ${weekBadge}</div>
-              <div class="challenge-date">📅 ${escapeHtml(ch.date)} · ${ch.exercises.length} Übungen</div>
+              <div class="challenge-title">${escapeHtml(ch.title)} <span class="week-tag">Mo–So</span></div>
+              <div class="challenge-date">📅 ${escapeHtml(ch.date)} · ${total} Übungen</div>
             </div>
             <div class="challenge-right">
               <span class="member-box-status ${allDone ? "status-done" : ""}">
-                ${allDone ? "✅ Heute erledigt" : `${doneIndices.length}/${ch.exercises.length} heute`}
+                ${allDone ? "✅ Heute fertig" : `${doneCount}/${total} heute`}
               </span>
               ${
                 isAdmin
@@ -557,6 +573,11 @@ function renderChallenges() {
               }
             </div>
           </div>
+
+          <div class="progress-track">
+            <div class="progress-fill" style="width: ${percent}%"></div>
+          </div>
+
           <div class="checklist private-checklist ${allDone ? "all-done" : ""}">
             ${ch.exercises
               .map((ex, exIdx) => {
@@ -588,43 +609,49 @@ function escapeHtml(str) {
 }
 
 function bindEvents() {
-  document.getElementById("toggleThemeBtn").addEventListener("click", toggleTheme);
+  document.getElementById("toggleThemeBtn")?.addEventListener("click", toggleTheme);
 
-  document.getElementById("tabMonthRanking").addEventListener("click", () => setRankingMode("month"));
-  document.getElementById("tabYearRanking").addEventListener("click", () => setRankingMode("year"));
+  document.getElementById("tabMonthRanking")?.addEventListener("click", () => setRankingMode("month"));
+  document.getElementById("tabYearRanking")?.addEventListener("click", () => setRankingMode("year"));
 
-  document.getElementById("activeMemberSelect").addEventListener("change", (e) => {
+  document.getElementById("activeMemberSelect")?.addEventListener("change", (e) => {
     setActiveMember(e.target.value);
   });
 
-  document.getElementById("toggleAdminBtn").addEventListener("click", toggleAdminMode);
-  document.getElementById("cancelAdminBtn").addEventListener("click", () => closeModal("adminLoginModal"));
-  document.getElementById("confirmAdminBtn").addEventListener("click", verifyAdminPin);
-
-  document.getElementById("openAddMemberBtn").addEventListener("click", () => {
-    const input = document.getElementById("memberNameInput");
-    input.value = "";
-    openModal("addMemberModal");
-    setTimeout(() => input.focus(), 50);
+  document.getElementById("toggleAdminBtn")?.addEventListener("click", toggleAdminMode);
+  document.getElementById("cancelAdminBtn")?.addEventListener("click", () => closeModal("adminLoginModal"));
+  document.getElementById("confirmAdminBtn")?.addEventListener("click", verifyAdminPin);
+  document.getElementById("adminPinInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") verifyAdminPin();
   });
-  document.getElementById("cancelMemberBtn").addEventListener("click", () => closeModal("addMemberModal"));
-  document.getElementById("confirmAddMemberBtn").addEventListener("click", addMember);
 
-  document.getElementById("openAddChallengeBtn").addEventListener("click", openAddChallengeModal);
-  document.getElementById("cancelChallengeBtn").addEventListener("click", () => closeModal("addChallengeModal"));
-  document.getElementById("confirmAddChallengeBtn").addEventListener("click", addChallenge);
+  document.getElementById("openAddMemberBtn")?.addEventListener("click", () => {
+    const input = document.getElementById("memberNameInput");
+    if (input) input.value = "";
+    openModal("addMemberModal");
+    setTimeout(() => input && input.focus(), 50);
+  });
+  document.getElementById("cancelMemberBtn")?.addEventListener("click", () => closeModal("addMemberModal"));
+  document.getElementById("confirmAddMemberBtn")?.addEventListener("click", addMember);
+  document.getElementById("memberNameInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") addMember();
+  });
 
-  document.getElementById("memberList").addEventListener("click", (e) => {
+  document.getElementById("openAddChallengeBtn")?.addEventListener("click", openAddChallengeModal);
+  document.getElementById("cancelChallengeBtn")?.addEventListener("click", () => closeModal("addChallengeModal"));
+  document.getElementById("confirmAddChallengeBtn")?.addEventListener("click", addChallenge);
+
+  document.getElementById("memberList")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-remove-member]");
     if (btn) removeMember(Number(btn.dataset.removeMember));
   });
 
-  document.getElementById("challengeList").addEventListener("click", (e) => {
+  document.getElementById("challengeList")?.addEventListener("click", (e) => {
     const delBtn = e.target.closest("[data-delete-challenge]");
     if (delBtn) deleteChallenge(Number(delBtn.dataset.deleteChallenge));
   });
 
-  document.getElementById("challengeList").addEventListener("change", (e) => {
+  document.getElementById("challengeList")?.addEventListener("change", (e) => {
     const cb = e.target.closest('input[type="checkbox"][data-challenge-id]');
     if (cb && !cb.disabled) {
       completeExerciseOnceToday(
@@ -647,11 +674,9 @@ function bindEvents() {
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  applyTheme(localStorage.getItem(THEME_KEY) || "light");
-  bindEvents();
-  updateAdminUI();
-  setRankingMode("month");
-  render();
-  initRealtimeSync();
-});
+applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+bindEvents();
+updateAdminUI();
+setRankingMode("month");
+render();
+initRealtimeSync();
