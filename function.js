@@ -108,7 +108,7 @@ function formatTodayLabel() {
     day: "2-digit",
     month: "2-digit",
     year: "numeric"
-  })}) · abgehakte Übungen sind heute gesperrt`;
+  })}) · Haken antippen zum Korrigieren`;
 }
 
 function formatRankingPeriodLabel() {
@@ -357,7 +357,7 @@ async function deleteChallenge(challengeId) {
   await saveState();
 }
 
-async function completeExerciseOnceToday(challengeId, exerciseIndex) {
+async function toggleExerciseToday(challengeId, exerciseIndex) {
   if (!activeMemberId) {
     alert("Bitte zuerst dein Profil unter „Mein Gerät / Profil“ auswählen.");
     render();
@@ -381,12 +381,13 @@ async function completeExerciseOnceToday(challengeId, exerciseIndex) {
   }
 
   const list = challenge.completions[todayKey][memberKey];
-  if (list.includes(exerciseIndex)) {
-    render();
-    return;
+  const existingIdx = list.indexOf(exerciseIndex);
+  if (existingIdx >= 0) {
+    list.splice(existingIdx, 1);
+  } else {
+    list.push(exerciseIndex);
   }
 
-  list.push(exerciseIndex);
   await saveState();
 }
 
@@ -583,12 +584,12 @@ function renderChallenges() {
               .map((ex, exIdx) => {
                 const checked = doneIndices.includes(exIdx);
                 return `
-                  <label class="check-item ${checked ? "checked locked-done" : ""}">
+                  <label class="check-item ${checked ? "checked" : ""}">
                     <input
                       type="checkbox"
                       data-challenge-id="${ch.id}"
                       data-exercise-index="${exIdx}"
-                      ${checked ? "checked disabled" : ""}
+                      ${checked ? "checked" : ""}
                     >
                     <span>${escapeHtml(ex)}</span>
                   </label>
@@ -653,8 +654,8 @@ function bindEvents() {
 
   document.getElementById("challengeList")?.addEventListener("change", (e) => {
     const cb = e.target.closest('input[type="checkbox"][data-challenge-id]');
-    if (cb && !cb.disabled) {
-      completeExerciseOnceToday(
+    if (cb) {
+      toggleExerciseToday(
         Number(cb.dataset.challengeId),
         Number(cb.dataset.exerciseIndex)
       );
