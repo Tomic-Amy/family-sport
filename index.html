@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Familien Sport 🏆</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -102,12 +103,12 @@
         <input type="text" id="challengeTitleInput" placeholder="z. B. Wochen-Challenge – Ganzkörper" maxlength="60">
       </div>
       <div class="form-group">
-        <label>Übungen (3–4 Übungen eintragen)</label>
-        <div class="exercise-inputs">
-          <input type="text" class="exercise-input" placeholder="Übung 1 (z. B. 20 Kniebeugen)">
-          <input type="text" class="exercise-input" placeholder="Übung 2 (z. B. 15 Liegestütze)">
-          <input type="text" class="exercise-input" placeholder="Übung 3 (z. B. 45 Sek. Plank)">
-          <input type="text" class="exercise-input" placeholder="Übung 4 (optional, z. B. 30 Hampelmänner)">
+        <label id="exercisesLabel">Übungen (3–4 Übungen eintragen)</label>
+        <div class="exercise-inputs" role="group" aria-labelledby="exercisesLabel">
+          <input type="text" id="exerciseInput1" name="exercise1" class="exercise-input" placeholder="Übung 1 (z. B. 20 Kniebeugen)">
+          <input type="text" id="exerciseInput2" name="exercise2" class="exercise-input" placeholder="Übung 2 (z. B. 15 Liegestütze)">
+          <input type="text" id="exerciseInput3" name="exercise3" class="exercise-input" placeholder="Übung 3 (z. B. 45 Sek. Plank)">
+          <input type="text" id="exerciseInput4" name="exercise4" class="exercise-input" placeholder="Übung 4 (optional, z. B. 30 Hampelmänner)">
         </div>
       </div>
       <div class="modal-actions">
