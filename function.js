@@ -25,6 +25,7 @@ const stateDocRef = doc(db, "familienSport", "hauptDaten");
 
 let isAdmin = false;
 let permissionAlertShown = false;
+let rankingMode = "month"; // "month" | "year"
 let activeMemberId = Number(localStorage.getItem(ACTIVE_MEMBER_KEY)) || null;
 let state = {
   members: [],
@@ -41,6 +42,20 @@ function setActiveMember(id) {
     localStorage.removeItem(ACTIVE_MEMBER_KEY);
   }
   render();
+}
+
+function setRankingMode(mode) {
+  rankingMode = mode === "year" ? "year" : "month";
+  const monthTab = document.getElementById("tabMonthRanking");
+  const yearTab = document.getElementById("tabYearRanking");
+
+  monthTab?.classList.toggle("active", rankingMode === "month");
+  monthTab?.setAttribute("aria-selected", String(rankingMode === "month"));
+
+  yearTab?.classList.toggle("active", rankingMode === "year");
+  yearTab?.setAttribute("aria-selected", String(rankingMode === "year"));
+
+  renderRanking();
 }
 
 function toDateKey(date = new Date()) {
@@ -60,44 +75,31 @@ function getWeekStartTimestamp(date = new Date()) {
   return d.getTime();
 }
 
-function getCurrentWeekDateKeys() {
-  const start = new Date(getWeekStartTimestamp());
-  const keys = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(start);
-    d.setDate(start.getDate() + i);
-    keys.push(toDateKey(d));
-  }
-  return keys;
-}
-
 function formatCurrentWeekRange() {
   const start = new Date(getWeekStartTimestamp());
   const end = new Date(start);
   end.setDate(start.getDate() + 6);
   const opts = { day: "2-digit", month: "2-digit" };
-  return `Woche: Mo ${start.toLocaleDateString("de-DE", opts)} – So ${end.toLocaleDateString("de-DE", opts)} (23:59 Reset)`;
+  return `Woche: Mo ${start.toLocaleDateString("de-DE", opts)} – So ${end.toLocaleDateString("de-DE", opts)} (Reset Mo 00:00)`;
 }
 
 function formatTodayLabel() {
   const now = new Date();
-  return `Heute abhaken: ${now.toLocaleDateString("de-DE", {
+  return `Heute (${now.toLocaleDateString("de-DE", {
     weekday: "long",
     day: "2-digit",
     month: "2-digit",
     year: "numeric"
-  })}`;
+  })}) – täglicher Reset`;
 }
 
-function formatProfileHint() {
-  if (isAdmin) {
-    return "Admin-Modus aktiv: Du kannst bei allen Teilnehmern abhaken.";
+function formatRankingPeriodLabel() {
+  const now = new Date();
+  if (rankingMode === "year") {
+    return `Jahres-Ranking ${now.getFullYear()} · 1 Pkt./Übung + 2 Bonus für kompletten Tag`;
   }
-  const activeMember = state.members.find((m) => m.id === activeMemberId);
-  if (activeMember) {
-    return `Aktives Profil: ${activeMember.name} (nur deine eigene Box ist freigeschaltet).`;
-  }
-  return "Bitte oben bei Teilnehmer dein Profil auswählen, um Übungen abzuhaken.";
+  const monthName = now.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  return `Monats-Ranking (${monthName}) · 1 Pkt./Übung + 2 Bonus für kompletten Tag`;
 }
 
 function isChallengeInCurrentWeek(ch) {
@@ -331,8 +333,9 @@ async function deleteChallenge(challengeId) {
   await saveState();
 }
 
-async function toggleExercise(challengeId, memberId, exerciseIndex) {
-  if (!isAdmin && Number(memberId) !== activeMemberId) {
+async function toggleExercise(challengeId, exerciseIndex) {
+  if (!activeMemberId) {
+    alert("Bitte zuerst dein Profil unter „Mein Profil“ auswählen.");
     render();
     return;
   }
@@ -341,7 +344,7 @@ async function toggleExercise(challengeId, memberId, exerciseIndex) {
   if (!challenge || !isChallengeInCurrentWeek(challenge)) return;
 
   const todayKey = toDateKey();
-  const memberKey = String(memberId);
+  const memberKey = String(activeMemberId);
 
   if (!challenge.completions || typeof challenge.completions !== "object") {
     challenge.completions = {};
@@ -364,28 +367,34 @@ async function toggleExercise(challengeId, memberId, exerciseIndex) {
   await saveState();
 }
 
-function calculateWeeklyRanking() {
-  const weeklyChallenges = state.challenges.filter(isChallengeInCurrentWeek);
-  const weekKeys = getCurrentWeekDateKeys();
+function matchesPeriod(dayKey, mode) {
+  const nowKey = toDateKey();
+  if (mode === "year") {
+    return dayKey.slice(0, 4) === nowKey.slice(0, 4);
+  }
+  return dayKey.slice(0, 7) === nowKey.slice(0, 7);
+}
 
+function calculateRanking(mode = "month") {
   return state.members
     .map((member) => {
       const memberKey = String(member.id);
       let exercisesDone = 0;
       let fullDays = 0;
 
-      weeklyChallenges.forEach((ch) => {
+      state.challenges.forEach((ch) => {
         const completions = normalizeCompletions(ch.completions);
+        const totalExercises = Array.isArray(ch.exercises) ? ch.exercises.length : 0;
 
-        weekKeys.forEach((dayKey) => {
-          const dayMap = completions[dayKey] || {};
+        for (const [dayKey, dayMap] of Object.entries(completions)) {
+          if (!matchesPeriod(dayKey, mode)) continue;
           const done = Array.isArray(dayMap[memberKey]) ? dayMap[memberKey] : [];
           exercisesDone += done.length;
 
-          if (ch.exercises.length > 0 && done.length === ch.exercises.length) {
+          if (totalExercises > 0 && done.length === totalExercises) {
             fullDays += 1;
           }
-        });
+        }
       });
 
       const points = exercisesDone + fullDays * 2;
@@ -402,7 +411,6 @@ function render() {
 
   document.getElementById("currentWeekLabel").textContent = formatCurrentWeekRange();
   document.getElementById("currentDayLabel").textContent = formatTodayLabel();
-  document.getElementById("profileHintLabel").textContent = formatProfileHint();
   renderActiveMemberSelect();
   renderRanking();
   renderMembers();
@@ -426,6 +434,7 @@ function renderActiveMemberSelect() {
 function renderRanking() {
   const container = document.getElementById("rankingList");
   const empty = document.getElementById("emptyRanking");
+  document.getElementById("rankingPeriodLabel").textContent = formatRankingPeriodLabel();
 
   if (state.members.length === 0) {
     container.innerHTML = "";
@@ -434,7 +443,7 @@ function renderRanking() {
   }
 
   empty.classList.add("hidden");
-  const ranking = calculateWeeklyRanking();
+  const ranking = calculateRanking(rankingMode);
   const medals = ["🥇", "🥈", "🥉"];
 
   container.innerHTML = ranking
@@ -448,7 +457,7 @@ function renderRanking() {
             <span class="rank-medal">${medal}</span>
             <div>
               <div class="rank-name">${escapeHtml(item.name)}</div>
-              <div class="rank-details">${item.exercisesDone} Übungen · ${item.fullDays} komplette Tage (Mo–So)</div>
+              <div class="rank-details">${item.fullDays} komplette Tage · ${item.exercisesDone} Übungen</div>
             </div>
           </div>
           <div class="rank-points">${item.points} Pkt.</div>
@@ -499,58 +508,25 @@ function renderChallenges() {
   }
 
   empty.classList.add("hidden");
+
+  if (!activeMemberId) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <p>Wähle oben unter <strong>Mein Profil</strong> deinen Namen aus, um deine eigenen Übungen für heute abzuhaken. Die Häkchen der anderen bleiben privat.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const memberKey = String(activeMemberId);
+
   container.innerHTML = activeChallenges
     .map((ch) => {
       const completions = normalizeCompletions(ch.completions);
       const todayMap = completions[todayKey] || {};
+      const doneIndices = Array.isArray(todayMap[memberKey]) ? todayMap[memberKey] : [];
+      const allDone = ch.exercises.length > 0 && doneIndices.length === ch.exercises.length;
       const weekBadge = `<span class="week-tag">Aktiv bis So 23:59</span>`;
-
-      const gridHtml =
-        state.members.length === 0
-          ? `<p class="subtitle">Tragt euch oben ein, um Übungen abzuhaken.</p>`
-          : `<div class="member-progress-grid">
-              ${state.members
-                .map((m) => {
-                  const memberKey = String(m.id);
-                  const doneIndices = Array.isArray(todayMap[memberKey]) ? todayMap[memberKey] : [];
-                  const allDone =
-                    ch.exercises.length > 0 && doneIndices.length === ch.exercises.length;
-                  const isSelf = m.id === activeMemberId;
-                  const canEditMember = isAdmin || isSelf;
-
-                  return `
-                    <div class="member-box ${allDone ? "all-done" : ""} ${isSelf ? "is-self" : ""} ${!canEditMember ? "locked" : ""}">
-                      <div class="member-box-header">
-                        <span class="member-box-name">${escapeHtml(m.name)}${isSelf ? " (Du)" : ""}</span>
-                        <span class="member-box-status">
-                          ${allDone ? "✅ Heute komplett" : `${doneIndices.length}/${ch.exercises.length} heute`}
-                        </span>
-                      </div>
-                      <div class="checklist">
-                        ${ch.exercises
-                          .map((ex, exIdx) => {
-                            const checked = doneIndices.includes(exIdx);
-                            return `
-                              <label class="check-item ${checked ? "checked" : ""}">
-                                <input
-                                  type="checkbox"
-                                  data-challenge-id="${ch.id}"
-                                  data-member-id="${m.id}"
-                                  data-exercise-index="${exIdx}"
-                                  ${checked ? "checked" : ""}
-                                  ${canEditMember ? "" : "disabled"}
-                                >
-                                <span>${escapeHtml(ex)}</span>
-                              </label>
-                            `;
-                          })
-                          .join("")}
-                      </div>
-                    </div>
-                  `;
-                })
-                .join("")}
-            </div>`;
 
       return `
         <div class="challenge-item">
@@ -559,13 +535,35 @@ function renderChallenges() {
               <div class="challenge-title">${escapeHtml(ch.title)} ${weekBadge}</div>
               <div class="challenge-date">📅 Eingetragen am ${escapeHtml(ch.date)} · ${ch.exercises.length} Übungen</div>
             </div>
-            ${
-              isAdmin
-                ? `<button type="button" class="btn btn-danger btn-xs" data-delete-challenge="${ch.id}">✕ Löschen</button>`
-                : ""
-            }
+            <div class="challenge-right">
+              <span class="member-box-status ${allDone ? "status-done" : ""}">
+                ${allDone ? "✅ Heute komplett" : `${doneIndices.length}/${ch.exercises.length} heute`}
+              </span>
+              ${
+                isAdmin
+                  ? `<button type="button" class="btn btn-danger btn-xs" data-delete-challenge="${ch.id}">✕ Löschen</button>`
+                  : ""
+              }
+            </div>
           </div>
-          ${gridHtml}
+          <div class="checklist private-checklist ${allDone ? "all-done" : ""}">
+            ${ch.exercises
+              .map((ex, exIdx) => {
+                const checked = doneIndices.includes(exIdx);
+                return `
+                  <label class="check-item ${checked ? "checked" : ""}">
+                    <input
+                      type="checkbox"
+                      data-challenge-id="${ch.id}"
+                      data-exercise-index="${exIdx}"
+                      ${checked ? "checked" : ""}
+                    >
+                    <span>${escapeHtml(ex)}</span>
+                  </label>
+                `;
+              })
+              .join("")}
+          </div>
         </div>
       `;
     })
@@ -579,6 +577,9 @@ function escapeHtml(str) {
 }
 
 function bindEvents() {
+  document.getElementById("tabMonthRanking").addEventListener("click", () => setRankingMode("month"));
+  document.getElementById("tabYearRanking").addEventListener("click", () => setRankingMode("year"));
+
   document.getElementById("activeMemberSelect").addEventListener("change", (e) => {
     setActiveMember(e.target.value);
   });
@@ -615,7 +616,6 @@ function bindEvents() {
     if (cb) {
       toggleExercise(
         Number(cb.dataset.challengeId),
-        Number(cb.dataset.memberId),
         Number(cb.dataset.exerciseIndex)
       );
     }
@@ -637,6 +637,7 @@ function bindEvents() {
 document.addEventListener("DOMContentLoaded", () => {
   bindEvents();
   updateAdminUI();
+  setRankingMode("month");
   render();
   initRealtimeSync();
 });
