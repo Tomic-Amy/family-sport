@@ -12,7 +12,7 @@
     <header class="app-header">
       <div>
         <h1>🏆 Familien Sport</h1>
-        <p class="subtitle">Tägliche Übungen abhaken &amp; Punkte für das Ranking sammeln</p>
+        <p class="subtitle">Deine täglichen Übungen privat abhaken · Monats- &amp; Jahres-Ranking</p>
       </div>
       <div class="role-switch">
         <button type="button" id="toggleAdminBtn" class="btn btn-outline btn-sm">
@@ -25,19 +25,26 @@
       <div class="card-header">
         <div>
           <h2>🥇 Familien-Ranking</h2>
-          <div id="currentWeekLabel" class="week-label"></div>
+          <div id="rankingPeriodLabel" class="week-label"></div>
         </div>
-        <span class="badge-info">1 Punkt pro Übung + 2 Bonus-Punkte für kompletten Tag</span>
+        <div class="ranking-tabs" role="tablist" aria-label="Ranking Zeitraum">
+          <button type="button" id="tabMonthRanking" class="tab-btn active" role="tab" aria-selected="true">
+            Monat
+          </button>
+          <button type="button" id="tabYearRanking" class="tab-btn" role="tab" aria-selected="false">
+            Jahr
+          </button>
+        </div>
       </div>
       <div id="rankingList" class="ranking-list"></div>
       <div class="empty-state" id="emptyRanking">
-        <p>Noch keine Punkte vergeben. Tragt euch ein und hakt Übungen ab!</p>
+        <p>Noch keine Punkte vergeben. Wähle dein Profil und hake Übungen ab!</p>
       </div>
     </section>
 
     <section class="card">
       <div class="card-header">
-        <h2>👨‍👩‍👧‍👦 Teilnehmer</h2>
+        <h2>👤 Mein Profil</h2>
         <div class="member-actions">
           <label for="activeMemberSelect" class="sr-only">Ich bin</label>
           <select id="activeMemberSelect" class="profile-select">
@@ -55,12 +62,12 @@
     <section class="card">
       <div class="card-header">
         <div>
-          <h2>⚡ Tages-Übungen</h2>
+          <h2>⚡ Meine Wochen-Übungen</h2>
+          <div id="currentWeekLabel" class="week-label"></div>
           <div id="currentDayLabel" class="week-label"></div>
-          <div id="profileHintLabel" class="week-label"></div>
         </div>
         <button type="button" id="openAddChallengeBtn" class="btn btn-primary btn-sm hidden">
-          + Tages-Übungen eintragen
+          + Wochen-Übungen eintragen
         </button>
       </div>
       <div id="challengeList"></div>
@@ -104,9 +111,10 @@
   <!-- MODAL: CHALLENGE ANLEGEN -->
   <div id="addChallengeModal" class="modal-overlay hidden">
     <div class="modal">
-      <h2>🏋️ Tages-Übungen anlegen</h2>
+      <h2>🏋️ Wochen-Übungen anlegen</h2>
+      <p class="modal-hint">Gilt von Montag bis Sonntag 23:59 für alle. Jeder hakt täglich privat ab.</p>
       <div class="form-group">
-        <label for="challengeTitleInput">Titel / Tag</label>
+        <label for="challengeTitleInput">Titel</label>
         <input type="text" id="challengeTitleInput" placeholder="z. B. Wochen-Challenge – Ganzkörper" maxlength="60">
       </div>
       <div class="form-group">
