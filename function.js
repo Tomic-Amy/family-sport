@@ -18,6 +18,7 @@ const firebaseConfig = {
 
 const ADMIN_PIN = "1805";
 const ACTIVE_MEMBER_KEY = "familienSport_activeMemberId";
+const THEME_KEY = "familienSport_theme";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -32,6 +33,22 @@ let state = {
   challenges: [],
   nextId: 1
 };
+
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+  localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+
+  const btn = document.getElementById("toggleThemeBtn");
+  if (btn) {
+    btn.textContent = isDark ? "☀️ Light Mode" : "🌙 Dark Mode";
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  applyTheme(current === "dark" ? "light" : "dark");
+}
 
 function setActiveMember(id) {
   const parsed = Number(id);
@@ -80,7 +97,7 @@ function formatCurrentWeekRange() {
   const end = new Date(start);
   end.setDate(start.getDate() + 6);
   const opts = { day: "2-digit", month: "2-digit" };
-  return `Woche: Mo ${start.toLocaleDateString("de-DE", opts)} – So ${end.toLocaleDateString("de-DE", opts)} (Reset Mo 00:00)`;
+  return `Woche: Mo ${start.toLocaleDateString("de-DE", opts)} – So ${end.toLocaleDateString("de-DE", opts)} (bis 23:59 gültig)`;
 }
 
 function formatTodayLabel() {
@@ -90,16 +107,16 @@ function formatTodayLabel() {
     day: "2-digit",
     month: "2-digit",
     year: "numeric"
-  })}) – täglicher Reset`;
+  })}) · abgehakte Übungen sind heute gesperrt`;
 }
 
 function formatRankingPeriodLabel() {
   const now = new Date();
   if (rankingMode === "year") {
-    return `Jahres-Ranking ${now.getFullYear()} · 1 Pkt./Übung + 2 Bonus für kompletten Tag`;
+    return `Jahresranking ${now.getFullYear()}`;
   }
   const monthName = now.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
-  return `Monats-Ranking (${monthName}) · 1 Pkt./Übung + 2 Bonus für kompletten Tag`;
+  return `Monatsranking · ${monthName}`;
 }
 
 function isChallengeInCurrentWeek(ch) {
@@ -121,7 +138,7 @@ function normalizeCompletions(completions) {
     } else if (value && typeof value === "object") {
       normalized[key] = {};
       for (const [memberId, indices] of Object.entries(value)) {
-        normalized[key][String(memberId)] = Array.isArray(indices) ? [...indices] : [];
+        normalized[key][String(memberId)] = Array.isArray(indices) ? [...new Set(indices)] : [];
       }
     }
   }
@@ -249,7 +266,7 @@ async function addMember() {
     setActiveMember(existing.id);
     input.value = "";
     closeModal("addMemberModal");
-    alert("Dieser Name ist schon eingetragen – dein Profil wurde aktiviert.");
+    alert("Dieser Name ist schon eingetragen – dein Profil wurde auf diesem Gerät aktiviert.");
     return;
   }
 
@@ -333,9 +350,9 @@ async function deleteChallenge(challengeId) {
   await saveState();
 }
 
-async function toggleExercise(challengeId, exerciseIndex) {
+async function completeExerciseOnceToday(challengeId, exerciseIndex) {
   if (!activeMemberId) {
-    alert("Bitte zuerst dein Profil unter „Mein Profil“ auswählen.");
+    alert("Bitte zuerst dein Profil unter „Mein Gerät / Profil“ auswählen.");
     render();
     return;
   }
@@ -357,13 +374,12 @@ async function toggleExercise(challengeId, exerciseIndex) {
   }
 
   const list = challenge.completions[todayKey][memberKey];
-  const pos = list.indexOf(exerciseIndex);
-  if (pos === -1) {
-    list.push(exerciseIndex);
-  } else {
-    list.splice(pos, 1);
+  if (list.includes(exerciseIndex)) {
+    render();
+    return;
   }
 
+  list.push(exerciseIndex);
   await saveState();
 }
 
@@ -379,8 +395,7 @@ function calculateRanking(mode = "month") {
   return state.members
     .map((member) => {
       const memberKey = String(member.id);
-      let exercisesDone = 0;
-      let fullDays = 0;
+      let points = 0;
 
       state.challenges.forEach((ch) => {
         const completions = normalizeCompletions(ch.completions);
@@ -389,18 +404,17 @@ function calculateRanking(mode = "month") {
         for (const [dayKey, dayMap] of Object.entries(completions)) {
           if (!matchesPeriod(dayKey, mode)) continue;
           const done = Array.isArray(dayMap[memberKey]) ? dayMap[memberKey] : [];
-          exercisesDone += done.length;
+          points += done.length;
 
           if (totalExercises > 0 && done.length === totalExercises) {
-            fullDays += 1;
+            points += 2;
           }
         }
       });
 
-      const points = exercisesDone + fullDays * 2;
-      return { ...member, exercisesDone, fullDays, points };
+      return { id: member.id, name: member.name, points };
     })
-    .sort((a, b) => b.points - a.points || b.exercisesDone - a.exercisesDone);
+    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, "de"));
 }
 
 function render() {
@@ -455,10 +469,7 @@ function renderRanking() {
         <div class="rank-row ${topClass}">
           <div class="rank-left">
             <span class="rank-medal">${medal}</span>
-            <div>
-              <div class="rank-name">${escapeHtml(item.name)}</div>
-              <div class="rank-details">${item.fullDays} komplette Tage · ${item.exercisesDone} Übungen</div>
-            </div>
+            <div class="rank-name">${escapeHtml(item.name)}</div>
           </div>
           <div class="rank-points">${item.points} Pkt.</div>
         </div>
@@ -512,7 +523,7 @@ function renderChallenges() {
   if (!activeMemberId) {
     container.innerHTML = `
       <div class="empty-state">
-        <p>Wähle oben unter <strong>Mein Profil</strong> deinen Namen aus, um deine eigenen Übungen für heute abzuhaken. Die Häkchen der anderen bleiben privat.</p>
+        <p>Wähle oben unter <strong>Mein Gerät / Profil</strong> deinen Namen aus, um deine eigenen Übungen für heute abzuhaken.</p>
       </div>
     `;
     return;
@@ -526,18 +537,18 @@ function renderChallenges() {
       const todayMap = completions[todayKey] || {};
       const doneIndices = Array.isArray(todayMap[memberKey]) ? todayMap[memberKey] : [];
       const allDone = ch.exercises.length > 0 && doneIndices.length === ch.exercises.length;
-      const weekBadge = `<span class="week-tag">Aktiv bis So 23:59</span>`;
+      const weekBadge = `<span class="week-tag">Mo–So</span>`;
 
       return `
         <div class="challenge-item">
           <div class="challenge-header">
             <div>
               <div class="challenge-title">${escapeHtml(ch.title)} ${weekBadge}</div>
-              <div class="challenge-date">📅 Eingetragen am ${escapeHtml(ch.date)} · ${ch.exercises.length} Übungen</div>
+              <div class="challenge-date">📅 ${escapeHtml(ch.date)} · ${ch.exercises.length} Übungen</div>
             </div>
             <div class="challenge-right">
               <span class="member-box-status ${allDone ? "status-done" : ""}">
-                ${allDone ? "✅ Heute komplett" : `${doneIndices.length}/${ch.exercises.length} heute`}
+                ${allDone ? "✅ Heute erledigt" : `${doneIndices.length}/${ch.exercises.length} heute`}
               </span>
               ${
                 isAdmin
@@ -551,12 +562,12 @@ function renderChallenges() {
               .map((ex, exIdx) => {
                 const checked = doneIndices.includes(exIdx);
                 return `
-                  <label class="check-item ${checked ? "checked" : ""}">
+                  <label class="check-item ${checked ? "checked locked-done" : ""}">
                     <input
                       type="checkbox"
                       data-challenge-id="${ch.id}"
                       data-exercise-index="${exIdx}"
-                      ${checked ? "checked" : ""}
+                      ${checked ? "checked disabled" : ""}
                     >
                     <span>${escapeHtml(ex)}</span>
                   </label>
@@ -577,6 +588,8 @@ function escapeHtml(str) {
 }
 
 function bindEvents() {
+  document.getElementById("toggleThemeBtn").addEventListener("click", toggleTheme);
+
   document.getElementById("tabMonthRanking").addEventListener("click", () => setRankingMode("month"));
   document.getElementById("tabYearRanking").addEventListener("click", () => setRankingMode("year"));
 
@@ -613,8 +626,8 @@ function bindEvents() {
 
   document.getElementById("challengeList").addEventListener("change", (e) => {
     const cb = e.target.closest('input[type="checkbox"][data-challenge-id]');
-    if (cb) {
-      toggleExercise(
+    if (cb && !cb.disabled) {
+      completeExerciseOnceToday(
         Number(cb.dataset.challengeId),
         Number(cb.dataset.exerciseIndex)
       );
@@ -635,6 +648,7 @@ function bindEvents() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  applyTheme(localStorage.getItem(THEME_KEY) || "light");
   bindEvents();
   updateAdminUI();
   setRankingMode("month");
