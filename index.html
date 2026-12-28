@@ -1,25 +1,28 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Familien Sport 🏆</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <div class="app-container">
     <header class="app-header">
-      <div>
-        <h1>🏆 Familien Sport</h1>
-        <p class="subtitle">Wochen-Übungen täglich abhaken · Monats- &amp; Jahresranking</p>
+      <div class="brand">
+        <div class="brand-badge">🏆</div>
+        <div>
+          <h1>Familien Sport</h1>
+          <p class="subtitle">Wochen-Challenge · Täglich 1× abhaken · Monats- &amp; Jahresranking</p>
+        </div>
       </div>
       <div class="header-actions">
-        <button type="button" id="toggleThemeBtn" class="btn btn-outline btn-sm">
-          🌙 Dark Mode
+        <button type="button" id="toggleThemeBtn" class="btn btn-glass btn-sm">
+          ☀️ Light Mode
         </button>
-        <button type="button" id="toggleAdminBtn" class="btn btn-outline btn-sm">
-          🔒 Admin-Modus aktivieren
+        <button type="button" id="toggleAdminBtn" class="btn btn-glass btn-sm">
+          🔒 Admin
         </button>
       </div>
     </header>
@@ -53,12 +56,12 @@
           <select id="activeMemberSelect" class="profile-select">
             <option value="">Wer bist du? (Profil wählen)</option>
           </select>
-          <button type="button" id="openAddMemberBtn" class="btn btn-primary btn-sm">+ Selbst eintragen</button>
+          <button type="button" id="openAddMemberBtn" class="btn btn-primary btn-sm">+ Eintragen</button>
         </div>
       </div>
       <div class="member-list" id="memberList"></div>
       <div class="empty-state" id="emptyMembers">
-        <p>Noch niemand dabei. Klicke auf „+ Selbst eintragen“!</p>
+        <p>Noch niemand dabei. Klicke auf „+ Eintragen“!</p>
       </div>
     </section>
 
@@ -70,7 +73,7 @@
           <div id="currentDayLabel" class="week-label"></div>
         </div>
         <button type="button" id="openAddChallengeBtn" class="btn btn-primary btn-sm hidden">
-          + Wochen-Übungen eintragen
+          + Wochen-Übungen
         </button>
       </div>
       <div id="challengeList"></div>
@@ -99,7 +102,7 @@
   <div id="adminLoginModal" class="modal-overlay hidden">
     <div class="modal">
       <h2>🔐 Admin-Modus</h2>
-      <p class="modal-hint">Admin-PIN eingeben (Standard: <strong>1805</strong>)</p>
+      <p class="modal-hint">Admin-PIN eingeben</p>
       <div class="form-group">
         <label for="adminPinInput">Admin-PIN</label>
         <input type="password" id="adminPinInput" placeholder="PIN eingeben" maxlength="20">
@@ -121,7 +124,7 @@
         <input type="text" id="challengeTitleInput" placeholder="z. B. Wochen-Challenge – Ganzkörper" maxlength="60">
       </div>
       <div class="form-group">
-        <label id="exercisesLabel">Übungen (3–4 Übungen eintragen)</label>
+        <label id="exercisesLabel">Übungen (1–4 Übungen eintragen)</label>
         <div class="exercise-inputs" role="group" aria-labelledby="exercisesLabel">
           <input type="text" id="exerciseInput1" name="exercise1" class="exercise-input" placeholder="Übung 1 (z. B. 20 Kniebeugen)">
           <input type="text" id="exerciseInput2" name="exercise2" class="exercise-input" placeholder="Übung 2 (z. B. 15 Liegestütze)">
@@ -136,6 +139,6 @@
     </div>
   </div>
 
-  <script type="module" src="function.js"></script>
+  <script type="module" src="function.js?v=2"></script>
 </body>
 </html>
