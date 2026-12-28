@@ -2,38 +2,34 @@
 <html lang="de" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Familien Sport 🏆</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
-  <link rel="stylesheet" href="style.css?v=999">
-  <style>
-    /* Sofort-Check: falls style.css nicht lädt, sieht man trotzdem den neuen Look */
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
-  </style>
+  <link rel="stylesheet" href="style.css?v=20261228">
 </head>
 <body>
-  <div class="grid-bg" aria-hidden="true"></div>
+  <div class="aurora" aria-hidden="true"></div>
 
   <div class="app-container">
     <header class="app-header">
       <div class="brand">
         <div class="brand-badge">🏆</div>
         <div>
-          <div class="eyebrow">SQUAD TRACKER</div>
+          <span class="kicker">FAMILY ARENA</span>
           <h1>Familien Sport</h1>
-          <p class="subtitle">Wochen-Challenge · Haken jederzeit korrigierbar</p>
+          <p class="subtitle">Wochen-Deck · Haken jederzeit korrigierbar</p>
         </div>
       </div>
       <div class="header-actions">
-        <button type="button" id="toggleThemeBtn" class="btn btn-volt btn-sm">☀️ Light</button>
-        <button type="button" id="toggleAdminBtn" class="btn btn-dark btn-sm">🔒 Admin</button>
+        <button type="button" id="toggleThemeBtn" class="btn btn-neon btn-sm">☀️ Light</button>
+        <button type="button" id="toggleAdminBtn" class="btn btn-ghost btn-sm">🔒 Admin</button>
       </div>
     </header>
 
     <section class="card ranking-card">
       <div class="card-header">
         <div>
-          <span class="tag-pill">SCOREBOARD</span>
+          <span class="chip">LIVE SCORE</span>
           <h2>🥇 Ranking</h2>
           <div id="rankingPeriodLabel" class="week-label"></div>
         </div>
@@ -51,7 +47,7 @@
     <section class="card">
       <div class="card-header">
         <div>
-          <span class="tag-pill">DEVICE</span>
+          <span class="chip">SQUAD</span>
           <h2>👤 Mein Profil</h2>
         </div>
         <div class="member-actions">
@@ -59,24 +55,24 @@
           <select id="activeMemberSelect" class="profile-select">
             <option value="">Wer bist du? (Profil wählen)</option>
           </select>
-          <button type="button" id="openAddMemberBtn" class="btn btn-volt btn-sm">+ Eintragen</button>
+          <button type="button" id="openAddMemberBtn" class="btn btn-neon btn-sm">+ Join</button>
         </div>
       </div>
       <div class="member-list" id="memberList"></div>
       <div class="empty-state" id="emptyMembers">
-        <p>Noch niemand dabei. Klicke auf „+ Eintragen“!</p>
+        <p>Noch niemand dabei. Klicke auf „+ Join“!</p>
       </div>
     </section>
 
     <section class="card">
       <div class="card-header">
         <div>
-          <span class="tag-pill">WEEKLY DECK</span>
+          <span class="chip">MO–SO DROP</span>
           <h2>⚡ Meine Wochen-Übungen</h2>
           <div id="currentWeekLabel" class="week-label"></div>
           <div id="currentDayLabel" class="week-label"></div>
         </div>
-        <button type="button" id="openAddChallengeBtn" class="btn btn-coral btn-sm hidden">+ Challenge</button>
+        <button type="button" id="openAddChallengeBtn" class="btn btn-fire btn-sm hidden">+ Drop</button>
       </div>
       <div id="challengeList"></div>
       <div class="empty-state" id="emptyChallenges">
@@ -95,7 +91,7 @@
       </div>
       <div class="modal-actions">
         <button type="button" id="cancelMemberBtn" class="btn btn-outline">Abbrechen</button>
-        <button type="button" id="confirmAddMemberBtn" class="btn btn-volt">Eintragen</button>
+        <button type="button" id="confirmAddMemberBtn" class="btn btn-neon">Eintragen</button>
       </div>
     </div>
   </div>
@@ -111,7 +107,7 @@
       </div>
       <div class="modal-actions">
         <button type="button" id="cancelAdminBtn" class="btn btn-outline">Abbrechen</button>
-        <button type="button" id="confirmAdminBtn" class="btn btn-coral">Freischalten</button>
+        <button type="button" id="confirmAdminBtn" class="btn btn-fire">Freischalten</button>
       </div>
     </div>
   </div>
@@ -136,11 +132,11 @@
       </div>
       <div class="modal-actions">
         <button type="button" id="cancelChallengeBtn" class="btn btn-outline">Abbrechen</button>
-        <button type="button" id="confirmAddChallengeBtn" class="btn btn-volt">Veröffentlichen</button>
+        <button type="button" id="confirmAddChallengeBtn" class="btn btn-neon">Veröffentlichen</button>
       </div>
     </div>
   </div>
 
-  <script type="module" src="function.js?v=999"></script>
+  <script type="module" src="function.js?v=20261228"></script>
 </body>
 </html>
